@@ -27,6 +27,7 @@ const (
 	revShowComments
 	_
 	revSpelling
+	revGrammar
 )
 
 // revCache remembers whether the edited story has tracked changes, for
@@ -65,6 +66,8 @@ func (d *window) reviewMenu() gui.Menu {
 		12:              {Separator: true},
 		revSpelling: {Label: "Check Spelling as You Type", Checked: proof.CurrentSettings().Spelling,
 			Tip: "Underline misspelled words in red; right-click one for suggestions. The language and other settings are on File, Info."},
+		revGrammar: {Label: "Check Grammar as You Type", Checked: proof.CurrentSettings().Grammar,
+			Tip: "Underline grammar mistakes in blue; right-click one for the correction."},
 	}}
 }
 
@@ -94,6 +97,8 @@ func (d *window) reviewChosen(item int) {
 		d.toggleComments()
 	case revSpelling:
 		d.toggleSpelling() // proof.go
+	case revGrammar:
+		d.toggleGrammar()
 	}
 }
 
