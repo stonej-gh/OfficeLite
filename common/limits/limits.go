@@ -318,6 +318,10 @@ const (
 	// as much (web.ProofingMaxBytes). Past it no more words can be added.
 	ProofRemoteMaxBytes = 4 << 20
 
+	// ProofTaggerMaxBytes caps the decompressed size of the
+	// part-of-speech tagger's model file. The English one is about 3 MB.
+	ProofTaggerMaxBytes = 64 << 20
+
 	// ProofUserDictMaxBytes and ProofUserDictMaxWords cap the user's own
 	// dictionary file. A file past the size is not read; a full
 	// dictionary takes no more words.
