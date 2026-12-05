@@ -19,7 +19,7 @@ import (
 
 // proofingDrops are the Proofing settings' drop-downs, in row order.
 type proofingDrops struct {
-	spelling, lang, upper, digits, addresses, grammar, rules DropDown
+	spelling, lang, upper, digits, addresses, grammar, rules, predict DropDown
 }
 
 // ProofingRows are the Info page's Proofing settings.
@@ -113,7 +113,10 @@ func (b *Backstage) ProofingRows(th *Theme) []layout.Widget {
 			func(i int) { set(func(s *proof.Settings) { s.Grammar = i == 1 }) }),
 		gap,
 		rulesRow,
+		gap,
+		row("Show text predictions", &b.proofing.predict, 80, state(cur.Predict), onOff,
+			func(i int) { set(func(s *proof.Settings) { s.Predict = i == 1 }) }),
 		th.Paragraph("Misspelled words get a red wavy underline and grammar mistakes a blue double one; right-click one for corrections. "+
-			"Words you add are kept "+proof.DictionaryPlace()+".", MutedText),
+			"Words you add are kept "+proof.DictionaryPlace()+". A prediction shows in grey after the cursor; Tab takes it.", MutedText),
 	}
 }
