@@ -3,6 +3,7 @@
 // output is committed:
 //
 //	go run ./cmd/proofdata            # fetch the sources, write the dictionary
+//	go run ./cmd/proofdata -tagger    # train and write the part-of-speech tagger
 //	go run ./cmd/proofdata -cache DIR # keep the downloads in DIR
 //
 // The English dictionary (common/proof/spell/data/en.dict.gz) is made from
@@ -13,6 +14,12 @@
 // recorded here, so the same sources always give the same file. The
 // sources' licences are in common/proof/spell/data/README.md. A short
 // list of our own, words-extra.txt, adds recent words SCOWL lacks.
+//
+// The tagger (common/proof/tag/data/en.tagger.gz) is trained on the
+// training part of the Universal Dependencies English-EWT treebank, with
+// a fixed seed. That treebank is under CC BY-SA 4.0, and the model made
+// from it is distributed under the same licence: see
+// common/proof/tag/data/README.md.
 package main
 
 import (
@@ -34,6 +41,7 @@ import (
 	"time"
 
 	"officelite/common/proof/spell"
+	"officelite/common/proof/tag"
 )
 
 // source is one pinned download.
@@ -61,10 +69,51 @@ var (
 //go:embed words-extra.txt
 var extraWords string
 
+// treebank is the training part of Universal Dependencies English-EWT,
+// release 2.19.
+var treebank = source{"en_ewt-ud-train-2.19.conllu",
+	"https://raw.githubusercontent.com/UniversalDependencies/UD_English-EWT/r2.19/en_ewt-ud-train.conllu",
+	"fa6b2c9fc048273ee52f9609bcdc5880df366b6b72847e01a353259ea78c2a37"}
+
+// trainTagger trains the tagger and writes its model file.
+func trainTagger(cache, out string) {
+	data, err := fetch(cache, treebank)
+	if err != nil {
+		log.Fatal(err)
+	}
+	sentences, err := tag.ReadCoNLLU(bytes.NewReader(data))
+	if err != nil {
+		log.Fatal(err)
+	}
+	words := make([][]tag.Tagged, len(sentences))
+	n := 0
+	for i, s := range sentences {
+		words[i] = s.Words
+		n += len(s.Words)
+	}
+	log.Printf("%s: %d sentences, %d words; training", treebank.name, len(sentences), n)
+	m := tag.Train(words, 1)
+	var raw, gz bytes.Buffer
+	if _, err := m.WriteTo(&raw); err != nil {
+		log.Fatal(err)
+	}
+	zw, _ := gzip.NewWriterLevel(&gz, gzip.BestCompression)
+	zw.ModTime = time.Time{}
+	zw.Write(raw.Bytes())
+	if err := zw.Close(); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(out, gz.Bytes(), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("%s: %d tags, %d bytes, %d compressed", out, len(m.Tags)-1, raw.Len(), gz.Len())
+}
+
 func main() {
 	log.SetFlags(0)
 	cache := flag.String("cache", "", "directory for the downloads (default: the user cache directory)")
-	out := flag.String("out", "common/proof/spell/data/en.dict.gz", "dictionary file to write")
+	out := flag.String("out", "", "file to write (default: the embedded file's place in the source tree)")
+	tagger := flag.Bool("tagger", false, "train the part-of-speech tagger instead of building the dictionary")
 	flag.Parse()
 	if *cache == "" {
 		dir, err := os.UserCacheDir()
@@ -75,6 +124,16 @@ func main() {
 	}
 	if err := os.MkdirAll(*cache, 0o755); err != nil {
 		log.Fatal(err)
+	}
+	if *tagger {
+		if *out == "" {
+			*out = "common/proof/tag/data/en.tagger.gz"
+		}
+		trainTagger(*cache, *out)
+		return
+	}
+	if *out == "" {
+		*out = "common/proof/spell/data/en.dict.gz"
 	}
 
 	// word → the variants that have it, and whether it is offered as a

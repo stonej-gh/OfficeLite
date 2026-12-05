@@ -84,15 +84,16 @@ type Clean struct {
 
 // Report is everything one run measured.
 type Report struct {
-	Engine  string  `json:"engine"`
-	Lang    string  `json:"lang"`
-	LoadMS  float64 `json:"load_ms"`
-	HeapMB  float64 `json:"heap_mb"`
-	Scores  []Score `json:"scores"`
-	Clean   []Clean `json:"clean,omitempty"`
-	GoOS    string  `json:"goos"`
-	GoArch  string  `json:"goarch"`
-	Version string  `json:"go_version"`
+	Engine  string       `json:"engine"`
+	Lang    string       `json:"lang"`
+	LoadMS  float64      `json:"load_ms"`
+	HeapMB  float64      `json:"heap_mb"`
+	Scores  []Score      `json:"scores"`
+	Clean   []Clean      `json:"clean,omitempty"`
+	Tagger  *TaggerScore `json:"tagger,omitempty"`
+	GoOS    string       `json:"goos"`
+	GoArch  string       `json:"goarch"`
+	Version string       `json:"go_version"`
 }
 
 // engine is what is being measured: ours, or aspell for comparison.
@@ -111,6 +112,8 @@ func main() {
 	misses := flag.Int("misses", 0, "print this many misspellings per set whose correction was not first")
 	only := flag.String("sets", "", "comma-separated sets to run (default: all)")
 	sample := flag.Int("sample", 1, "use every Nth pair of each set, for a quick run")
+	tagger := flag.Bool("tagger", false, "score the part-of-speech tagger instead (tagger.go)")
+	part := flag.String("treebank", "dev", "part of the treebank to score the tagger on: dev or test")
 	var clean []string
 	flag.Func("clean", "a file of correct text to count false marks in (may repeat)", func(s string) error {
 		clean = append(clean, s)
@@ -132,6 +135,21 @@ func main() {
 	}
 
 	rep := Report{Engine: "officelite", Lang: *lang, GoOS: runtime.GOOS, GoArch: runtime.GOARCH, Version: runtime.Version()}
+	if *tagger {
+		if treebankFiles[*part] == "" {
+			log.Fatalf("no part %q of the treebank", *part)
+		}
+		sc := scoreTagger(*dir, *part, max(*misses, 12))
+		printTagger(sc)
+		rep.Tagger = &sc
+		if *jsonOut != "" {
+			data, _ := json.MarshalIndent(rep, "", "  ")
+			if err := os.WriteFile(*jsonOut, append(data, '\n'), 0o644); err != nil {
+				log.Fatal(err)
+			}
+		}
+		return
+	}
 	var eng engine
 	before := heapMB()
 	start := time.Now()
@@ -360,6 +378,25 @@ func download(dir string) error {
 			return fmt.Errorf("%s: %s", setsURL+set.file, resp.Status)
 		}
 		path := filepath.Join(dir, set.file)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			return err
+		}
+		log.Printf("%s (%d bytes)", path, len(data))
+	}
+	for _, file := range treebankFiles {
+		resp, err := http.Get(treebankURL + file)
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return err
+		}
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("%s: %s", treebankURL+file, resp.Status)
+		}
+		path := filepath.Join(dir, file)
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return err
 		}
