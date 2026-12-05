@@ -365,17 +365,21 @@ func ReadModel(r io.Reader) (*Model, error) {
 		m.byName[name] = Tag(i)
 	}
 	nKnown := u32()
-	if nKnown > len(p) {
+	if nKnown < 0 || nKnown > len(p) {
 		return nil, bad
 	}
 	m.known = make(map[string]Tag, nKnown)
 	for i := 0; i < nKnown; i++ {
 		w := string(take(int(take(1)[0])))
-		m.known[w] = Tag(take(1)[0])
+		t := int(take(1)[0])
+		if t == 0 || t >= nTags {
+			return nil, bad
+		}
+		m.known[w] = Tag(t)
 	}
 	scale := float32(u32())
 	nFeatures := u32()
-	if scale <= 0 || nFeatures > len(p)/9 {
+	if scale <= 0 || nFeatures < 0 || nFeatures > len(p)/9 {
 		return nil, bad
 	}
 	m.keys = make([]uint64, 0, nFeatures)
@@ -389,15 +393,15 @@ func ReadModel(r io.Reader) (*Model, error) {
 		m.first = append(m.first, uint32(len(m.votes)))
 		for n := int(take(1)[0]); n > 0; n-- {
 			b := take(3)
-			if int(b[0]) >= nTags {
+			if b[0] == 0 || int(b[0]) >= nTags {
 				return nil, bad
 			}
 			m.votes = append(m.votes, weight{Tag(b[0]), float32(int16(binary.LittleEndian.Uint16(b[1:]))) / scale})
 		}
 	}
 	m.first = append(m.first, uint32(len(m.votes)))
-	if p == nil {
-		return nil, bad
+	if p == nil || len(p) != 0 {
+		return nil, bad // cut short, or something after the end
 	}
 	return m, nil
 }

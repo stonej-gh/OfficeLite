@@ -28,19 +28,26 @@ func Tokens(s string) []Token {
 	var out []Token
 	runes := []rune(s)
 	for i := 0; i < len(runes); {
-		if unicode.IsSpace(runes[i]) || runes[i] == '￼' {
+		if isGap(runes[i]) {
 			i++
 			continue
 		}
 		// One chunk: a run without white space.
 		j := i
-		for j < len(runes) && !unicode.IsSpace(runes[j]) && runes[j] != '￼' {
+		for j < len(runes) && !isGap(runes[j]) {
 			j++
 		}
 		out = appendChunk(out, runes, i, j)
 		i = j
 	}
 	return out
+}
+
+// isGap reports whether r separates chunks: white space, the mark of an
+// object in the text (U+FFFC), or a character with no width that a file
+// may carry (a byte-order mark, a zero-width space).
+func isGap(r rune) bool {
+	return unicode.IsSpace(r) || r == 0xFFFC || r == 0xFEFF || r == 0x200B
 }
 
 // appendChunk adds the tokens of runes[from:to], a run without white
@@ -52,12 +59,24 @@ func appendChunk(out []Token, runes []rune, from, to int) []Token {
 		}
 	}
 	chunk := string(runes[from:to])
-	// An address or a file name is one token, whatever is in it. A
-	// trailing mark is not part of it.
-	if isAddress(chunk) || isDottedName(chunk) {
+	// An address, a file name or a word written with periods (Ph.D.) is
+	// one token, whatever is in it. A trailing mark is not part of it.
+	whole := 0
+	for end := to; end > from && whole == 0; end-- {
+		if wholeWords[strings.ToLower(string(runes[from:end]))] {
+			whole = end
+		}
+		if !strings.ContainsRune(".,;:!?)]}\"'’”", runes[end-1]) {
+			break
+		}
+	}
+	if whole > 0 || isAddress(chunk) || isDottedName(chunk) {
 		end := to
 		for end > from && strings.ContainsRune(".,;:!?)]}\"'’”", runes[end-1]) {
 			end--
+		}
+		if whole > 0 {
+			end = whole
 		}
 		add(from, end)
 		for k := end; k < to; k++ {
@@ -71,7 +90,7 @@ func appendChunk(out []Token, runes []rune, from, to int) []Token {
 		case isWordRune(r):
 			j := wordEnd(runes, i, to)
 			// The period of an abbreviation belongs to it: Dr., Inc.
-			if j < to && runes[j] == '.' && abbreviations[strings.ToLower(string(runes[i:j]))] {
+			if j < to && runes[j] == '.' && isAbbreviation(string(runes[i:j])) {
 				j++
 			}
 			out = appendWord(out, runes, i, j)
@@ -193,38 +212,110 @@ func appendWord(out []Token, runes []rune, a, b int) []Token {
 	return out
 }
 
-// abbreviations end in a period that does not end a sentence, lower
-// case, without the period.
+// abbreviations end in a period that belongs to them, lower case and
+// without the period. Those marked false are abbreviations only with a
+// capital (Gen. Smith, Mar. 3), being ordinary words otherwise (the gen,
+// to mar).
 var abbreviations = map[string]bool{
-	"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "sr": true, "jr": true, "st": true,
-	"vs": true, "etc": true, "inc": true, "ltd": true, "co": true, "corp": true, "fig": true,
-	"jan": true, "feb": true, "mar": true, "apr": true, "jun": true, "jul": true, "aug": true, "sep": true,
-	"sept": true, "oct": true, "nov": true, "dec": true, "gen": true, "col": true, "lt": true, "sgt": true,
-	"rev": true, "hon": true, "gov": true, "sen": true, "rep": true, "approx": true, "dept": true, "est": true,
+	"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "sr": true, "jr": true,
+	"vs": true, "etc": true, "inc": true, "ltd": true, "corp": true, "approx": true, "dept": true,
+	"st": false, "co": false, "jan": false, "feb": false, "mar": false, "apr": false, "jun": false, "jul": false,
+	"aug": false, "sep": false, "sept": false, "oct": false, "nov": false, "dec": false, "gen": false,
+	"col": false, "lt": false, "sgt": false, "rev": false, "hon": false, "gov": false, "sen": false, "rep": false,
 }
 
-// Sentences cuts tokens into sentences: after a period, question mark or
-// exclamation mark (and any closing quotation marks or brackets after
+// isAbbreviation reports whether a word, as written, takes a period as
+// part of it.
+func isAbbreviation(w string) bool {
+	anyCase, ok := abbreviations[strings.ToLower(w)]
+	return ok && (anyCase || unicode.IsUpper([]rune(w)[0]))
+}
+
+// wholeWords are written with periods inside and are one token each,
+// lower case.
+var wholeWords = map[string]bool{
+	"ph.d.": true, "ph.d": true, "e.g.": true, "i.e.": true, "a.m.": true, "p.m.": true, "m.d.": true,
+	"b.a.": true, "m.a.": true, "b.sc.": true, "m.sc.": true, "u.s.a.": true, "d.c.": true,
+}
+
+// endsSentenceToo are abbreviations a sentence often ends with, so that
+// a sentence does start after them when a word that starts sentences
+// follows: "... and so on, etc. The shop ..."
+var endsSentenceToo = map[string]bool{
+	"etc.": true, "inc.": true, "ltd.": true, "co.": true, "jr.": true, "sr.": true, "corp.": true,
+	"u.s.": true, "u.k.": true, "u.s.a.": true, "a.m.": true, "p.m.": true, "d.c.": true, "ph.d.": true,
+}
+
+// sentenceStarters are words that begin sentences far more often than
+// they follow an abbreviation as part of a name.
+var sentenceStarters = map[string]bool{
+	"The": true, "A": true, "An": true, "He": true, "She": true, "It": true, "We": true, "They": true, "I": true,
+	"This": true, "That": true, "These": true, "Those": true, "There": true, "But": true, "And": true, "So": true,
+	"If": true, "When": true, "In": true, "On": true, "At": true, "For": true, "You": true, "My": true, "Our": true,
+	"His": true, "Her": true, "Their": true, "However": true, "Then": true, "What": true, "Why": true, "How": true,
+}
+
+// beforeNumber are abbreviations that a number follows: p. 5, No. 7.
+var beforeNumber = map[string]bool{
+	"p": true, "pp": true, "no": true, "nos": true, "vol": true, "ch": true, "fig": true, "sec": true,
+	"art": true, "para": true, "eq": true, "ex": true, "op": true, "cf": true, "ca": true,
+}
+
+// Sentences cuts tokens into sentences: after a full stop, question mark
+// or exclamation mark (and any closing quotation marks or brackets after
 // it) when the next token starts with a capital letter, a digit or an
-// opening quotation mark, unless the period belongs to an abbreviation
-// (Dr. Smith). The slices share tokens' memory.
+// opening quotation mark. A full stop does not end a sentence after an
+// initial (George W. Bush, J. K. Rowling) or before a number it
+// introduces (p. 5), an ellipsis never does, and an abbreviation that
+// keeps its period does only if it is one that sentences end with and a
+// word that starts sentences follows (etc. The shop). The slices share
+// tokens' memory.
 func Sentences(tokens []Token) [][]Token {
 	var out [][]Token
 	start := 0
+	cut := func(end int) {
+		out = append(out, tokens[start:end])
+		start = end
+	}
 	for i := 0; i < len(tokens); i++ {
 		t := tokens[i].Text
-		if t == "" || !strings.ContainsRune(".!?", rune(t[0])) || strings.Trim(t, ".!?") != "" {
+		if t == "" {
+			continue
+		}
+		// An abbreviation with its period, then a sentence starter.
+		if endsSentenceToo[strings.ToLower(t)] && i+1 < len(tokens) && sentenceStarters[tokens[i+1].Text] {
+			cut(i + 1)
+			continue
+		}
+		if !strings.ContainsRune(".!?", rune(t[0])) || strings.Trim(t, ".!?") != "" || strings.HasPrefix(t, "..") {
 			continue
 		}
 		end := i + 1
 		for end < len(tokens) && isCloser(tokens[end].Text) && tokens[end].Start == tokens[end-1].End {
 			end++
 		}
-		if end < len(tokens) && !startsSentence(tokens[end].Text) {
-			continue
+		if end < len(tokens) {
+			next := tokens[end].Text
+			if !startsSentence(next) {
+				continue
+			}
+			if t == "." && i > start && tokens[i-1].End == tokens[i].Start && tokens[i-1].Text != "" {
+				prev := tokens[i-1].Text
+				// An initial: one capital letter, with a name or
+				// another initial after it, and before it a name, an
+				// initial or nothing.
+				if r := []rune(prev); len(r) == 1 && unicode.IsUpper(r[0]) && unicode.IsUpper([]rune(next)[0]) && !sentenceStarters[next] {
+					if i-1 == start || tokens[i-2].Text == "." || tokens[i-2].Text != "" && unicode.IsUpper([]rune(tokens[i-2].Text)[0]) {
+						continue
+					}
+				}
+				if beforeNumber[strings.ToLower(prev)] && unicode.IsDigit([]rune(next)[0]) {
+					continue
+				}
+			}
 		}
-		out = append(out, tokens[start:end])
-		start, i = end, end-1
+		cut(end)
+		i = end - 1
 	}
 	if start < len(tokens) {
 		out = append(out, tokens[start:])
@@ -237,6 +328,9 @@ func isCloser(t string) bool {
 }
 
 func startsSentence(t string) bool {
+	if t == "" {
+		return false
+	}
 	r := []rune(t)[0]
 	return unicode.IsUpper(r) || unicode.IsDigit(r) || strings.ContainsRune("\"'“‘([", r)
 }

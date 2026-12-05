@@ -268,14 +268,15 @@ Web Treebank. **The model file it produces,
 Attribution-ShareAlike 4.0 licence, not OfficeLite's own**, because the
 treebank is; the notice is in
 [common/proof/tag/data/README.md](../common/proof/tag/data/README.md). It
-is 578 KB, uses about 1.3 MB of memory beside the dictionary's and tags a
+is 564 KB, uses about 1.3 MB of memory beside the dictionary's and tags a
 million tokens a second.
 
 The tagger also asks the spelling dictionary what a word can be: the
 dictionary records, from the word lists' affix rules, whether a word
 takes -ed or -ing (so is a verb), and whether it is an -s, -ed, -ing,
--ly, -er or -est form (`spell.Forms`). That helps most with words the
-treebank does not have.
+-ly, -er or -est form (`spell.Forms`). It is a hint, and not always
+right: the affix rules say nothing of irregular forms (went, children),
+and make some words out of stems they have nothing to do with.
 
 ```sh
 go run ./cmd/proofdata -tagger                 # train it and write the file
@@ -288,12 +289,10 @@ e-mail, questions and answers):
 
 | Measure | Score |
 |---|---|
-| Tokens tagged right, given the treebank's tokens | 94.4% |
-| The same for words not in the training part | 81.4% |
+| Tokens tagged right, given the treebank's tokens | 94.6% |
+| The same for words not in the training part | 83.7% |
 | Our tokeniser's tokens against the treebank's (F1) | 97.8% |
-| Tokens both cut and tagged right, from plain text | 92.8% |
-
-Without the dictionary's word forms the first two are 94.1% and 80.1%.
+| Tokens both cut and tagged right, from plain text | 93.0% |
 
 So about one token in eighteen is mistagged, most often a noun for a
 name or the other way round, and now and then a verb ending in -s for a

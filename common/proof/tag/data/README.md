@@ -15,7 +15,7 @@ including the code that trains and reads the model, is under OfficeLite's
 own licence.
 
 The model is trained on the training part of the
-[Universal Dependencies English Web Treebank](https://github.com/UniversalDependencies/UD_English-EWT),
+[Universal Dependencies English Web Treebank](https://github.com/UniversalDependencies/UD_English-EWT/tree/r2.19),
 release 2.19. Its notice:
 
 ```
@@ -26,6 +26,9 @@ All Rights Reserved.
 The annotations and database rights of the Universal Dependencies
 English Web Treebank are licensed under a
 Creative Commons Attribution-ShareAlike 4.0 International License.
+
+You should have received a copy of the license along with this
+work. If not, see <http://creativecommons.org/licenses/by-sa/4.0/>.
 
 The underlying texts come from various sources collected for the
 LDC English Web Treebank. Some parts are in the public domain.
@@ -44,8 +47,10 @@ statistical model. The file holds the model's numbers (weights for hashed
 features) and the tags of a few hundred very common words; it does not
 hold the treebank's sentences.
 
-If you distribute OfficeLite, or a program built from it, keep this notice
-with it. To build without the model, replace the file with one trained on
+A program built from OfficeLite that checks grammar has this file inside
+it. If you distribute OfficeLite, or such a program, keep this notice
+with it; the apps name the model and its licence on File ▸ Info. The
+`LICENSE` file at the top of the repository does not cover this file. To build without the model, replace the file with one trained on
 text of your own (`tag.Train`).
 
 ## Format

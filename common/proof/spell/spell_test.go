@@ -40,18 +40,21 @@ func TestDictionary(t *testing.T) {
 	}
 	// What the affix rules say of a word's forms (Forms).
 	for w, want := range map[string]Forms{
-		"walks": FormVerbS | FormS, "dogs": FormS, "walked": FormEd, "walking": FormIng,
+		"walks": FormVerbS | FormS, "apples": FormS, "walked": FormEd, "walking": FormIng,
 		"quickly": FormLy, "quicker": FormDegree, "children": 0, "went": 0,
 	} {
 		if got, ok := d.Forms(w); !ok || got != want {
 			t.Errorf("Forms(%q) = %08b, %v; want %08b", w, got, ok, want)
 		}
 	}
-	if got, _ := d.Forms("walk"); got&FormVerb == 0 {
-		t.Errorf("walk is not a verb: %08b", got)
-	}
-	if got, _ := d.Forms("quick"); got&FormAdj == 0 || got&FormVerb != 0 {
-		t.Errorf("quick: %08b", got)
+	for w, want := range map[string]Forms{
+		"walk": FormVerb, "walker": 0, "teacher": 0, "quick": FormAdj, "stop": FormVerb, "stopped": FormEd,
+		"stopping": FormIng, "stops": FormS | FormVerbS, "bigger": FormDegree, "running": FormIng,
+		"his": 0, "is": 0, "has": 0, "us": 0, "only": 0, "king": 0,
+	} {
+		if got, ok := d.Forms(w); !ok || got&^FormAdj != want&^FormAdj || want&FormAdj != 0 && got&FormAdj == 0 {
+			t.Errorf("Forms(%q) = %08b, %v; want %08b", w, got, ok, want)
+		}
 	}
 	if got, ok := d.Forms("Walks"); !ok || got&FormVerbS == 0 {
 		t.Errorf("Forms(Walks) = %08b, %v", got, ok)

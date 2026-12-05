@@ -39,6 +39,9 @@ func TestTokens(t *testing.T) {
 		{"o'clock rock 'n' roll", "o'clock rock ' n ' roll"},
 		{"café naïve \u2014 fin", "café naïve \u2014 fin"},
 		{"a ￼ picture", "a picture"},
+		{"\ufeffStart\u200bhere", "Start here"},
+		{"Ph.D., e.g. this; at 5 p.m.", "Ph.D. , e.g. this ; at 5 p.m."},
+		{"Gen. Lee saw the gen and a fig.", "Gen. Lee saw the gen and a fig ."},
 	}
 	for _, tc := range tests {
 		tokens := Tokens(tc.in)
@@ -70,6 +73,21 @@ func TestSentences(t *testing.T) {
 		{"It cost 3.5 dollars. 20 people paid.", []string{"It cost 3.5 dollars .", "20 people paid ."}},
 		{"wait... what is this. no capitals here", []string{"wait ... what is this . no capitals here"}},
 		{"Really?! Yes.", []string{"Really ?!", "Yes ."}},
+		// Initials and names with periods are not sentence ends.
+		{"George W. Bush spoke.", []string{"George W . Bush spoke ."}},
+		{"J. K. Rowling wrote it.", []string{"J . K . Rowling wrote it ."}},
+		{"He has a Ph.D. in physics.", []string{"He has a Ph.D. in physics ."}},
+		{"See p. 5 and No. 7 today.", []string{"See p . 5 and No . 7 today ."}},
+		{"I... I don't know.", []string{"I ... I do n't know ."}},
+		{"We chose plan B. Then we left.", []string{"We chose plan B .", "Then we left ."}},
+		// Ordinary words that are also abbreviations, and abbreviations
+		// that end sentences.
+		{"I ate a fig. It was good.", []string{"I ate a fig .", "It was good ."}},
+		{"Ask the rep. He knows.", []string{"Ask the rep .", "He knows ."}},
+		{"Rep. Smith and Gen. Jones met on Mar. 3.", []string{"Rep. Smith and Gen. Jones met on Mar. 3 ."}},
+		{"We sell nuts, etc. The shop is small.", []string{"We sell nuts , etc.", "The shop is small ."}},
+		{"He lives in the U.S. She does not.", []string{"He lives in the U.S.", "She does not ."}},
+		{"The U.S. Army and Acme Inc. Europe agreed.", []string{"The U.S. Army and Acme Inc. Europe agreed ."}},
 	}
 	for _, tc := range tests {
 		var got []string
@@ -178,13 +196,40 @@ func TestReadCoNLLU(t *testing.T) {
 // that the file reads back to a model that tags the same.
 func TestTrainAndModelFile(t *testing.T) {
 	sentences, _ := ReadCoNLLU(strings.NewReader(sampleCoNLLU))
+	// "run" and "runs" are noun and verb by turns, so that the model has
+	// to learn from the words around them, and no word is seen often
+	// enough to be given its tag without a vote.
+	more, _ := ReadCoNLLU(strings.NewReader(`
+1	They	_	_	PRP	_
+2	run	_	_	VBP	_
+3	.	_	_	.	_
+
+1	The	_	_	DT	_
+2	run	_	_	NN	_
+3	ends	_	_	VBZ	_
+4	.	_	_	.	_
+
+1	He	_	_	PRP	_
+2	runs	_	_	VBZ	_
+3	.	_	_	.	_
+
+1	The	_	_	DT	_
+2	runs	_	_	NNS	_
+3	end	_	_	VBP	_
+4	.	_	_	.	_
+`))
+	sentences = append(sentences, more...)
 	var data [][]Tagged
-	for range 30 { // enough repeats for the weights to pass the pruning
+	for range 15 {
 		for _, s := range sentences {
 			data = append(data, s.Words)
 		}
 	}
 	m := Train(data, nil, 1)
+	if len(m.known) > 3 || len(m.keys) < 30 || len(m.votes) < 50 {
+		t.Fatalf("the model has %d known words, %d features and %d weights: nothing was learned by voting",
+			len(m.known), len(m.keys), len(m.votes))
+	}
 	var file, again bytes.Buffer
 	if _, err := m.WriteTo(&file); err != nil {
 		t.Fatal(err)
@@ -197,7 +242,9 @@ func TestTrainAndModelFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []*Model{m, back} {
+	// It learned most of its training sentences (not all: the smallest
+	// weights are pruned), and the model read back tags as it does.
+	tags := func(model *Model) (all []string, right int) {
 		for _, s := range sentences {
 			toks := make([]Token, len(s.Words))
 			for i, w := range s.Words {
@@ -205,12 +252,60 @@ func TestTrainAndModelFile(t *testing.T) {
 			}
 			model.Tag(toks)
 			for i, w := range s.Words {
-				if got := model.Name(toks[i].Tag); got != w.Tag {
-					t.Errorf("%q tagged %s, want %s", w.Word, got, w.Tag)
+				all = append(all, model.Name(toks[i].Tag))
+				if all[len(all)-1] == w.Tag {
+					right++
+				}
+			}
+		}
+		return
+	}
+	trained, right := tags(m)
+	if right*4 < len(trained)*3 {
+		t.Errorf("the model tags %d of its %d training words right", right, len(trained))
+	}
+	if read, _ := tags(back); !reflect.DeepEqual(read, trained) {
+		t.Errorf("read back, the model tags\n %v\nnot %v", read, trained)
+	}
+
+	// A tag the file gives a known word, or a weight, must be one of its
+	// tags; and nothing may follow the end.
+	big := make([][]Tagged, 0, 60)
+	for range 30 {
+		big = append(big, sentences[0].Words, sentences[1].Words)
+	}
+	var knownFile bytes.Buffer
+	withKnown := Train(big, nil, 1)
+	if len(withKnown.known) == 0 {
+		t.Fatal("no known words after 30 repeats")
+	}
+	withKnown.WriteTo(&knownFile)
+	kf := knownFile.Bytes()
+	if _, err := ReadModel(bytes.NewReader(kf)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadModel(bytes.NewReader(append(append([]byte{}, kf...), 0))); err == nil {
+		t.Error("a file with a byte after its end was read")
+	}
+	flips := 0
+	for i := len(modelMagic); i < len(kf); i++ {
+		bad := append([]byte{}, kf...)
+		bad[i] = 0xEE
+		if back, err := ReadModel(bytes.NewReader(bad)); err == nil {
+			flips++
+			for _, tg := range back.known {
+				if tg == 0 || int(tg) >= len(back.Tags) {
+					t.Fatalf("byte %d changed: a known word has tag %d of %d", i, tg, len(back.Tags))
+				}
+			}
+			for _, v := range back.votes {
+				if v.tag == 0 || int(v.tag) >= len(back.Tags) {
+					t.Fatalf("byte %d changed: a weight has tag %d of %d", i, v.tag, len(back.Tags))
 				}
 			}
 		}
 	}
+	_ = flips
 
 	// Damaged files are refused, wherever they are cut.
 	good := file.Bytes()
@@ -219,9 +314,13 @@ func TestTrainAndModelFile(t *testing.T) {
 			t.Errorf("a damaged file of %d bytes was read", len(bad))
 		}
 	}
-	for cut := len(modelMagic); cut < len(good); cut += 7 {
-		ReadModel(bytes.NewReader(good[:cut])) // must not panic
+	for cut := len(modelMagic); cut < len(good); cut++ {
+		if _, err := ReadModel(bytes.NewReader(good[:cut])); err == nil {
+			t.Fatalf("a file cut at %d of %d bytes was read", cut, len(good))
+		}
 	}
+	// A slice of tokens made by hand, with an empty one, does no harm.
+	Sentences([]Token{{Text: "."}, {Text: ""}, {Text: ""}, {Text: "."}})
 }
 
 func TestNormalizeAndShape(t *testing.T) {

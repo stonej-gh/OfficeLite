@@ -319,7 +319,7 @@ const (
 	ProofRemoteMaxBytes = 4 << 20
 
 	// ProofTaggerMaxBytes caps the decompressed size of the
-	// part-of-speech tagger's model file. The English one is about 3 MB.
+	// part-of-speech tagger's model file. The English one is under 1 MB.
 	ProofTaggerMaxBytes = 64 << 20
 
 	// ProofUserDictMaxBytes and ProofUserDictMaxWords cap the user's own
