@@ -191,6 +191,9 @@ common/            shared by Excel and Word
     text/              splits text into words; marks addresses, file names
     spell/             dictionary, capital and apostrophe rules, suggestions,
                        the user's dictionary; data/ holds the word list
+    tag/               sentences, tokens and their parts of speech, for the
+                       grammar checker; data/ holds the trained model, which
+                       is under CC BY-SA 4.0 (see its README)
 excel/
   model/             workbook/sheet/cell/style model, size limits, units;
                      charts and their live data (chart.go, chartdata.go)

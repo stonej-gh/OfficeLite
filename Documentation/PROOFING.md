@@ -17,6 +17,7 @@ checking and text prediction are planned behind the same interface.
 - [Using it from code](#using-it-from-code)
 - [How good it is](#how-good-it-is)
 - [Rebuilding the dictionary](#rebuilding-the-dictionary)
+- [The part-of-speech tagger](#the-part-of-speech-tagger)
 - [Limitations](#limitations)
 
 ## In WordLite
@@ -253,6 +254,44 @@ byte for byte. To move to a newer SCOWL release, change the addresses and
 checksums in `cmd/proofdata/main.go`, run it, run `proofeval`, and commit
 the new file. To add words of our own, edit
 `cmd/proofdata/words-extra.txt` and do the same.
+
+## The part-of-speech tagger
+
+Grammar checking is not here yet, but its first part is: `common/proof/tag`
+cuts text into sentences and tokens and says what part of speech each
+token is (noun, verb in the third person, adjective and so on, by the
+Penn Treebank's tags). Nothing in the apps uses it yet.
+
+It is an averaged perceptron trained on the Universal Dependencies English
+Web Treebank. **The model file it produces,
+`common/proof/tag/data/en.tagger.gz`, is under the Creative Commons
+Attribution-ShareAlike 4.0 licence, not OfficeLite's own**, because the
+treebank is; the notice is in
+[common/proof/tag/data/README.md](../common/proof/tag/data/README.md). It
+is 571 KB, uses about 1.3 MB of memory and tags over a million tokens a
+second.
+
+```sh
+go run ./cmd/proofdata -tagger                 # train it and write the file
+go run ./cmd/proofeval -tagger                 # score it on the development part
+go run ./cmd/proofeval -tagger -treebank test  # and on the test part
+```
+
+On the treebank's test part (25,094 tokens of web text: blogs, reviews,
+e-mail, questions and answers):
+
+| Measure | Score |
+|---|---|
+| Tokens tagged right, given the treebank's tokens | 94.1% |
+| The same for words not in the training part | 80.1% |
+| Our tokeniser's tokens against the treebank's (F1) | 97.8% |
+| Tokens both cut and tagged right, from plain text | 92.6% |
+
+So about one token in seventeen is mistagged, most often a noun for a
+name or the other way round, and sometimes a verb ending in -s for a
+plural noun (`barks`). Rules built on it will have to allow for that. The
+settings in `common/proof/tag/train.go` were chosen on the development
+part.
 
 ## Limitations
 
