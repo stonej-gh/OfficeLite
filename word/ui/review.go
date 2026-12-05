@@ -28,6 +28,7 @@ const (
 	_
 	revSpelling
 	revGrammar
+	revPredict
 )
 
 // revCache remembers whether the edited story has tracked changes, for
@@ -68,6 +69,8 @@ func (d *window) reviewMenu() gui.Menu {
 			Tip: "Underline misspelled words in red; right-click one for suggestions. The language and other settings are on File, Info."},
 		revGrammar: {Label: "Check Grammar as You Type", Checked: proof.CurrentSettings().Grammar,
 			Tip: "Underline grammar mistakes in blue; right-click one for the correction."},
+		revPredict: {Label: "Show Text Predictions", Checked: proof.CurrentSettings().Predict,
+			Tip: "Show the words likely to come next in grey as you type at the end of a paragraph. Tab or Right Arrow takes them."},
 	}}
 }
 
@@ -99,6 +102,8 @@ func (d *window) reviewChosen(item int) {
 		d.toggleSpelling() // proof.go
 	case revGrammar:
 		d.toggleGrammar()
+	case revPredict:
+		d.togglePredict() // predict.go
 	}
 }
 
