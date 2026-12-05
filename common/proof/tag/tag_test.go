@@ -105,7 +105,7 @@ func tagged(t *testing.T, s string) string {
 // model trained anew may fail a sentence here without being worse.
 func TestEnglishTagger(t *testing.T) {
 	for in, want := range map[string]string{
-		"He walks to school every day.":            "He/PRP walks/VBZ to/IN school/NN every/DT day/NN ./.",
+		"The children play in the garden.":         "The/DT children/NNS play/VBP in/IN the/DT garden/NN ./.",
 		"She writes long letters.":                 "She/PRP writes/VBZ long/JJ letters/NNS ./.",
 		"This is a very good idea.":                "This/DT is/VBZ a/DT very/RB good/JJ idea/NN ./.",
 		"They have been waiting for an hour.":      "They/PRP have/VBP been/VBN waiting/VBG for/IN an/DT hour/NN ./.",
@@ -184,12 +184,12 @@ func TestTrainAndModelFile(t *testing.T) {
 			data = append(data, s.Words)
 		}
 	}
-	m := Train(data, 1)
+	m := Train(data, nil, 1)
 	var file, again bytes.Buffer
 	if _, err := m.WriteTo(&file); err != nil {
 		t.Fatal(err)
 	}
-	Train(data, 1).WriteTo(&again)
+	Train(data, nil, 1).WriteTo(&again)
 	if !bytes.Equal(file.Bytes(), again.Bytes()) {
 		t.Error("training twice gave different files")
 	}

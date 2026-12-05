@@ -24,6 +24,7 @@ import (
 	"unicode"
 
 	"officelite/common/limits"
+	"officelite/common/proof/spell"
 )
 
 // Tag is a part of speech: an index into Model.Tags. The zero Tag is no
@@ -52,8 +53,9 @@ const (
 	fPrefix3
 	fShapeFirst
 	fNextShape
-	fPrevWordWord
-	fWordNextWord
+	fForms
+	fFormsPrevTag
+	fNextForms
 )
 
 // weight is one feature's vote for one tag.
@@ -77,6 +79,29 @@ type Model struct {
 	votes []weight
 
 	byName map[string]Tag
+
+	// Lexicon says what a word can be (spell.Dict.Forms): a hint the
+	// model was trained with, and must be given again to tag as well. It
+	// returns a short string, the same for words of the same kind, or ""
+	// for a word it does not have. Nil is a lexicon with no words.
+	Lexicon func(word string) string
+}
+
+// DictLexicon is the Lexicon of the embedded English dictionary: a
+// word's spell.Forms as two hexadecimal digits.
+func DictLexicon() (func(string) string, error) {
+	d, err := spell.English()
+	if err != nil {
+		return nil, err
+	}
+	return func(w string) string {
+		f, ok := d.Forms(w)
+		if !ok {
+			return ""
+		}
+		const hex = "0123456789abcdef"
+		return string([]byte{hex[f>>4], hex[f&15]})
+	}, nil
 }
 
 //go:embed data/en.tagger.gz
@@ -98,6 +123,9 @@ func English() (*Model, error) {
 			return
 		}
 		english.model, english.err = ReadModel(io.LimitReader(zr, limits.ProofTaggerMaxBytes))
+		if english.err == nil {
+			english.model.Lexicon, english.err = DictLexicon()
+		}
 	})
 	return english.model, english.err
 }
@@ -115,7 +143,7 @@ func (m *Model) Name(t Tag) string {
 
 // Tag sets the Tag of every token of one sentence.
 func (m *Model) Tag(sentence []Token) {
-	ctx := newContext(sentence)
+	ctx := newContext(sentence, m.Lexicon)
 	prev, prev2 := Tag(0), Tag(0)
 	scores := make([]float32, len(m.Tags))
 	for i := range sentence {
@@ -160,16 +188,21 @@ func (m *Model) find(key uint64) []weight {
 // with two start marks before and two end marks after, so that the
 // features of the first and last words need no special cases.
 type context struct {
-	norm []string // norm[i+2] is token i
-	raw  []string
+	norm  []string // norm[i+2] is token i
+	raw   []string
+	forms []string // forms[i+1] is what the lexicon says of token i
 }
 
-func newContext(sentence []Token) *context {
-	c := &context{norm: make([]string, 0, len(sentence)+4), raw: make([]string, len(sentence))}
+func newContext(sentence []Token, lexicon func(string) string) *context {
+	c := &context{norm: make([]string, 0, len(sentence)+4), raw: make([]string, len(sentence)),
+		forms: make([]string, len(sentence)+2)}
 	c.norm = append(c.norm, "-START-", "-START2-")
 	for i, t := range sentence {
 		c.raw[i] = t.Text
 		c.norm = append(c.norm, normalize(t.Text))
+		if lexicon != nil {
+			c.forms[i+1] = lexicon(strings.ReplaceAll(t.Text, "’", "'"))
+		}
 	}
 	c.norm = append(c.norm, "-END-", "-END2-")
 	return c
@@ -270,6 +303,9 @@ func features(c *context, i int, prev, prev2 Tag, add func(uint64)) {
 	if i+1 < len(c.raw) {
 		add(key(fNextShape, shape(c.raw[i+1]), ""))
 	}
+	add(key(fForms, c.forms[i+1], ""))
+	add(key(fFormsPrevTag, c.forms[i+1], p))
+	add(key(fNextForms, c.forms[i+2], ""))
 }
 
 // key hashes a feature's kind and its one or two strings (FNV-1a, 64

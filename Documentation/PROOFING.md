@@ -163,9 +163,9 @@ suggestions come from the Google Books Ngram counts, by way of the SymSpell
 frequency list. The sources and their licences are in
 [common/proof/spell/data/README.md](../common/proof/spell/data/README.md).
 
-The dictionary is embedded in the program: 389 KB compressed, about 3 MB
+The dictionary is embedded in the program: 440 KB compressed, about 3 MB
 of memory once loaded and used for suggestions, 30 ms to load on first use.
-The browser build uses the same file; with the checker it adds about 450 KB
+The browser build uses the same file; with the checker it adds about 500 KB
 to the compressed download.
 
 The user's own words ("Add to Dictionary") are kept in a text file, one
@@ -268,8 +268,14 @@ Web Treebank. **The model file it produces,
 Attribution-ShareAlike 4.0 licence, not OfficeLite's own**, because the
 treebank is; the notice is in
 [common/proof/tag/data/README.md](../common/proof/tag/data/README.md). It
-is 571 KB, uses about 1.3 MB of memory and tags over a million tokens a
-second.
+is 578 KB, uses about 1.3 MB of memory beside the dictionary's and tags a
+million tokens a second.
+
+The tagger also asks the spelling dictionary what a word can be: the
+dictionary records, from the word lists' affix rules, whether a word
+takes -ed or -ing (so is a verb), and whether it is an -s, -ed, -ing,
+-ly, -er or -est form (`spell.Forms`). That helps most with words the
+treebank does not have.
 
 ```sh
 go run ./cmd/proofdata -tagger                 # train it and write the file
@@ -282,14 +288,18 @@ e-mail, questions and answers):
 
 | Measure | Score |
 |---|---|
-| Tokens tagged right, given the treebank's tokens | 94.1% |
-| The same for words not in the training part | 80.1% |
+| Tokens tagged right, given the treebank's tokens | 94.4% |
+| The same for words not in the training part | 81.4% |
 | Our tokeniser's tokens against the treebank's (F1) | 97.8% |
-| Tokens both cut and tagged right, from plain text | 92.6% |
+| Tokens both cut and tagged right, from plain text | 92.8% |
 
-So about one token in seventeen is mistagged, most often a noun for a
-name or the other way round, and sometimes a verb ending in -s for a
-plural noun (`barks`). Rules built on it will have to allow for that. The
+Without the dictionary's word forms the first two are 94.1% and 80.1%.
+
+So about one token in eighteen is mistagged, most often a noun for a
+name or the other way round, and now and then a verb ending in -s for a
+plural noun (`The dog barks`). Rules built on it will have to allow for
+that, and can ask the dictionary whether the word could be the other
+thing. The
 settings in `common/proof/tag/train.go` were chosen on the development
 part.
 

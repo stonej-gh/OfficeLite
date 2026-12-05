@@ -56,10 +56,11 @@ func (t *trainer) update(key uint64, tag Tag, delta float64) {
 	w[tag] += delta
 }
 
-// Train trains a model on tagged sentences. The same sentences and seed
-// give the same model.
-func Train(sentences [][]Tagged, seed int64) *Model {
-	m := &Model{Tags: []string{""}, byName: map[string]Tag{}, known: map[string]Tag{}}
+// Train trains a model on tagged sentences, with a lexicon (see
+// Model.Lexicon; nil for none) that the model must be given again when it
+// is read back. The same sentences, lexicon and seed give the same model.
+func Train(sentences [][]Tagged, lexicon func(string) string, seed int64) *Model {
+	m := &Model{Tags: []string{""}, byName: map[string]Tag{}, known: map[string]Tag{}, Lexicon: lexicon}
 	counts := map[string]map[Tag]int{}
 	for _, s := range sentences {
 		for _, w := range s {
@@ -106,7 +107,7 @@ func Train(sentences [][]Tagged, seed int64) *Model {
 			for i, w := range s {
 				toks[i].Text = w.Word
 			}
-			ctx := newContext(toks)
+			ctx := newContext(toks, lexicon)
 			prev, prev2 := Tag(0), Tag(0)
 			for i, w := range s {
 				truth := m.byName[w.Tag]

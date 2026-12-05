@@ -21,12 +21,21 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"officelite/common/proof/spell"
 )
 
 // word is one expanded dictionary word.
 type word struct {
 	text      string
-	noSuggest bool // a taboo word: accepted, never suggested
+	noSuggest bool        // a taboo word: accepted, never suggested
+	forms     spell.Forms // what the affix rules say it can be
+}
+
+// formOf is the Forms bit of the word a suffix group makes.
+var formOf = map[byte]spell.Forms{
+	'S': spell.FormS, 'D': spell.FormEd, 'G': spell.FormIng, 'Y': spell.FormLy,
+	'R': spell.FormDegree, 'T': spell.FormDegree,
 }
 
 // affix is one prefix or suffix rule.
@@ -157,12 +166,30 @@ func expand(aff, dic []byte) ([]word, error) {
 			continue // digits and ordinals, which only feed the compound rules
 		}
 		taboo := noSuggest != 0 && strings.IndexByte(flags, noSuggest) >= 0
-		add := func(s string) { out = append(out, word{s, taboo}) }
+		// What the stem can be, from the groups it takes.
+		var base spell.Forms
+		if strings.ContainsAny(flags, "DG") {
+			base |= spell.FormVerb
+		}
+		if strings.ContainsAny(flags, "RTPY") {
+			base |= spell.FormAdj
+		}
+		form := base // of the word being added
+		add := func(s string) { out = append(out, word{s, taboo, form}) }
 		add(stem)
 		for i := 0; i < len(flags); i++ {
 			g := groups[flags[i]]
 			if g == nil {
 				continue
+			}
+			// A suffixed word is the form its group makes; a prefixed
+			// one is what the stem is (undo is a verb as do is).
+			form = base
+			if !g.prefix {
+				form = formOf[flags[i]]
+				if form == spell.FormS && base&spell.FormVerb != 0 {
+					form |= spell.FormVerbS
+				}
 			}
 			for _, a := range g.rules {
 				w, ok := apply(stem, g, a)
@@ -180,6 +207,10 @@ func expand(aff, dic []byte) ([]word, error) {
 					if sg == nil || sg.prefix || !sg.cross {
 						continue
 					}
+					form = formOf[flags[j]]
+					if form == spell.FormS && base&spell.FormVerb != 0 {
+						form |= spell.FormVerbS
+					}
 					for _, sa := range sg.rules {
 						if sw, ok := apply(stem, sg, sa); ok {
 							if pw, ok := apply(sw, g, a); ok {
@@ -187,6 +218,7 @@ func expand(aff, dic []byte) ([]word, error) {
 							}
 						}
 					}
+					form = base
 				}
 			}
 		}

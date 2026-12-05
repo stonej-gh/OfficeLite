@@ -92,7 +92,13 @@ func trainTagger(cache, out string) {
 		n += len(s.Words)
 	}
 	log.Printf("%s: %d sentences, %d words; training", treebank.name, len(sentences), n)
-	m := tag.Train(words, 1)
+	// The dictionary's word forms are a hint to the tagger, so the
+	// dictionary must be built first.
+	lexicon, err := tag.DictLexicon()
+	if err != nil {
+		log.Fatal(err)
+	}
+	m := tag.Train(words, lexicon, 1)
 	var raw, gz bytes.Buffer
 	if _, err := m.WriteTo(&raw); err != nil {
 		log.Fatal(err)
@@ -141,6 +147,7 @@ func main() {
 	type entry struct {
 		variants  spell.Variant
 		noSuggest bool
+		forms     spell.Forms
 	}
 	words := map[string]*entry{}
 	for _, v := range []struct {
@@ -163,6 +170,7 @@ func main() {
 			}
 			e.variants |= v.variant
 			e.noSuggest = e.noSuggest || w.noSuggest
+			e.forms |= w.forms
 		}
 		log.Printf("%s: %d words", v.src.name, len(list))
 	}
@@ -215,7 +223,7 @@ func main() {
 		if n > 0 {
 			ranked++
 		}
-		fmt.Fprintf(&text, "%s\t%c%c\n", w, spell.EncodeFlags(flags), spell.EncodeRank(rank(n)))
+		fmt.Fprintf(&text, "%s\t%c%c%02x\n", w, spell.EncodeFlags(flags), spell.EncodeRank(rank(n)), uint8(e.forms))
 	}
 
 	var gz bytes.Buffer

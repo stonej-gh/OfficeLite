@@ -38,6 +38,28 @@ func TestDictionary(t *testing.T) {
 			t.Fatalf("word %q has length %d", d.word(i), n)
 		}
 	}
+	// What the affix rules say of a word's forms (Forms).
+	for w, want := range map[string]Forms{
+		"walks": FormVerbS | FormS, "dogs": FormS, "walked": FormEd, "walking": FormIng,
+		"quickly": FormLy, "quicker": FormDegree, "children": 0, "went": 0,
+	} {
+		if got, ok := d.Forms(w); !ok || got != want {
+			t.Errorf("Forms(%q) = %08b, %v; want %08b", w, got, ok, want)
+		}
+	}
+	if got, _ := d.Forms("walk"); got&FormVerb == 0 {
+		t.Errorf("walk is not a verb: %08b", got)
+	}
+	if got, _ := d.Forms("quick"); got&FormAdj == 0 || got&FormVerb != 0 {
+		t.Errorf("quick: %08b", got)
+	}
+	if got, ok := d.Forms("Walks"); !ok || got&FormVerbS == 0 {
+		t.Errorf("Forms(Walks) = %08b, %v", got, ok)
+	}
+	if _, ok := d.Forms("zorblax"); ok {
+		t.Error("an unknown word has forms")
+	}
+
 	// Common words rank above rare ones.
 	if the, zebra := d.rank[d.find("the")], d.rank[d.find("zebra")]; the <= zebra {
 		t.Errorf("rank of the is %d, of zebra %d", the, zebra)
@@ -312,8 +334,11 @@ func TestReadDictErrors(t *testing.T) {
 		"",
 		"not a dictionary\n",
 		DictHeader + "\nword\n",
-		DictHeader + "\nb\tbA\na\tbA\n", // not sorted
-		DictHeader + "\na\tbA\na\tbA\n", // repeated
+		DictHeader + "\nb\tbA00\na\tbA00\n", // not sorted
+		DictHeader + "\na\tbA00\na\tbA00\n", // repeated
+		DictHeader + "\na\tbA\n",            // no forms
+		DictHeader + "\na\tbAzz\n",          // forms not hexadecimal
+		"#officelite-dict 1\na\tbA\n",       // an older format
 	} {
 		if _, err := ReadDict(strings.NewReader(bad)); err == nil {
 			t.Errorf("ReadDict(%q) succeeded", bad)

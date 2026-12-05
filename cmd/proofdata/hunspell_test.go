@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sort"
 	"testing"
+
+	"officelite/common/proof/spell"
 )
 
 func TestExpand(t *testing.T) {
@@ -73,6 +75,20 @@ don’t
 	sort.Strings(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
+	}
+	// What each word can be.
+	forms := map[string]spell.Forms{}
+	for _, w := range words {
+		forms[w.text] |= w.forms
+	}
+	for w, want := range map[string]spell.Forms{
+		"bake": spell.FormVerb, "baked": spell.FormEd, "bakes": spell.FormS | spell.FormVerbS,
+		"pay": 0, "pays": spell.FormS, "kind": spell.FormAdj, "kindest": spell.FormDegree,
+		"untied": spell.FormEd, "unties": spell.FormS | spell.FormVerbS, "untie": spell.FormVerb, "don't": 0,
+	} {
+		if forms[w] != want {
+			t.Errorf("forms of %q = %08b, want %08b", w, forms[w], want)
+		}
 	}
 	if !taboo["rude"] || taboo["bake"] {
 		t.Errorf("NOSUGGEST: rude %v, bake %v", taboo["rude"], taboo["bake"])
